@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.FakeGPS" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#7C4DFF</item>
+        <item name="colorPrimaryVariant">#5E35B1</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#00E5FF</item>
+        <item name="android:statusBarColor">#1E1A2E</item>
+    </style>
+</resources>
