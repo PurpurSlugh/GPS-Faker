@@ -29,6 +29,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationServices
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -63,6 +65,8 @@ class MockLocationService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var lm: LocationManager
+    private lateinit var fused: FusedLocationProviderClient
+    private var fusedOk = false
     private val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
 
     private var speedMs = 1.4          // m/s (camminata)
@@ -86,6 +90,7 @@ class MockLocationService : Service() {
     override fun onCreate() {
         super.onCreate()
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        fused = LocationServices.getFusedLocationProviderClient(this)
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createChannel()
     }
@@ -128,10 +133,21 @@ class MockLocationService : Service() {
             stopSelf()
             return
         }
+        enableFusedMock()
         isRunning = true
         handler.removeCallbacks(ticker)
         handler.post(ticker)
         showJoystick()
+    }
+
+    /** Servizi Google (fused provider): è la fonte usata da Bump, Maps, Instagram ecc. */
+    @SuppressLint("MissingPermission")
+    private fun enableFusedMock() {
+        try {
+            fused.setMockMode(true)
+                .addOnSuccessListener { fusedOk = true }
+                .addOnFailureListener { fusedOk = false }
+        } catch (_: Exception) { fusedOk = false }
     }
 
     @Suppress("DEPRECATION")
@@ -185,7 +201,16 @@ class MockLocationService : Service() {
                 }
             }
             try { lm.setTestProviderLocation(p, loc) } catch (_: Exception) {}
+            if (p == LocationManager.GPS_PROVIDER && fusedOk) pushFused(loc)
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun pushFused(src: Location) {
+        try {
+            val f = Location(src).apply { provider = "fused" }
+            fused.setMockLocation(f)
+        } catch (_: Exception) {}
     }
 
     // --------------------------------------------------------------- joystick
@@ -286,10 +311,13 @@ class MockLocationService : Service() {
             .build()
     }
 
+    @SuppressLint("MissingPermission")
     override fun onDestroy() {
         isRunning = false
         handler.removeCallbacks(ticker)
         hideJoystick()
+        try { fused.setMockMode(false) } catch (_: Exception) {}
+        fusedOk = false
         providers.forEach {
             try {
                 lm.setTestProviderEnabled(it, false)
